@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="fr" data-palette="cream">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tracker Candidature — Gestionnaire de candidatures & CV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="data.jsx"></script>
+<script type="text/babel" src="icons.jsx"></script>
+<script type="text/babel" src="sidebar.jsx"></script>
+<script type="text/babel" src="dashboard.jsx"></script>
+<script type="text/babel" src="cv.jsx"></script>
+<script type="text/babel" src="screens.jsx"></script>
+<script type="text/babel" src="calendar.jsx"></script>
+
+<script type="text/babel" data-presets="env,react">
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "palette": "cream",
+  "cvStyle": "timeline"
+}/*EDITMODE-END*/;
+
+const PALETTES = [
+  { id: 'cream', label: 'Crème', swatch: '#C4673B' },
+  { id: 'sage',  label: 'Sauge', swatch: '#6B8E63' },
+  { id: 'rose',  label: 'Rose',  swatch: '#B25A57' },
+  { id: 'denim', label: 'Denim', swatch: '#4A6B82' },
+];
+
+const LS_KEY = 'candidature.state.v1';
+
+function App() {
+  const saved = (() => {
+    try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); }
+    catch { return {}; }
+  })();
+
+  const [screen, setScreen] = React.useState(saved.screen || 'dashboard');
+  const [lang, setLang] = React.useState(saved.lang || 'fr');
+  const [palette, setPalette] = React.useState(saved.palette || TWEAK_DEFAULTS.palette);
+  const [cvStyle, setCvStyle] = React.useState(saved.cvStyle || TWEAK_DEFAULTS.cvStyle);
+  const [tweaksOpen, setTweaksOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    document.documentElement.setAttribute('data-palette', palette);
+    document.documentElement.setAttribute('lang', lang);
+    localStorage.setItem(LS_KEY, JSON.stringify({ screen, lang, palette, cvStyle }));
+  }, [screen, lang, palette, cvStyle]);
+
+  // Tweaks toggle from host
+  React.useEffect(() => {
+    const onMsg = (e) => {
+      if (e.data?.type === '__activate_edit_mode') setTweaksOpen(true);
+      if (e.data?.type === '__deactivate_edit_mode') setTweaksOpen(false);
+    };
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
+  const updatePalette = (p) => {
+    setPalette(p);
+    window.parent.postMessage({ type: '__edit_mode_set_keys', edits: { palette: p } }, '*');
+  };
+  const updateCvStyle = (s) => {
+    setCvStyle(s);
+    window.parent.postMessage({ type: '__edit_mode_set_keys', edits: { cvStyle: s } }, '*');
+  };
+
+  const t = I18N[lang];
+
+  // Onboarding is full-bleed (no sidebar)
+  if (screen === 'onboard') {
+    return (
+      <div style={{display: 'grid', gridTemplateColumns: '1fr', minHeight: '100vh'}}>
+        <Onboarding setScreen={setScreen} />
+        {tweaksOpen && <TweaksPanel palette={palette} setPalette={updatePalette}
+                                    cvStyle={cvStyle} setCvStyle={updateCvStyle} />}
+      </div>
+    );
+  }
+
+  return (
+    <div className="app" data-screen-label={screen}>
+      <Sidebar screen={screen} setScreen={setScreen} t={t} lang={lang} setLang={setLang} />
+      <main className="main">
+        {screen === 'dashboard' && <Dashboard t={t} setScreen={setScreen} />}
+        {screen === 'applications' && <Dashboard t={t} setScreen={setScreen} />}
+        {screen === 'cv' && <CVEditor t={t} cvStyle={cvStyle} setCvStyle={updateCvStyle} />}
+        {screen === 'library' && <Library t={t} />}
+        {screen === 'detail' && <Detail t={t} setScreen={setScreen} />}
+        {screen === 'calendar' && <CalendarScreen t={t} setScreen={setScreen} />}
+        {screen === 'settings' && <PlaceholderScreen title="Paramètres" sub="Compte, notifications, intégrations." />}
+      </main>
+
+      {/* Onboarding entry */}
+      <button onClick={() => setScreen('onboard')} className="btn btn-sm" style={{
+        position: 'fixed', bottom: 20, left: 20, zIndex: 50,
+        background: 'var(--bg-raised)', boxShadow: 'var(--shadow)'
+      }}>
+        <Icon name="sparkles" className="i-sm" /> Voir l'onboarding
+      </button>
+
+      {tweaksOpen && <TweaksPanel palette={palette} setPalette={updatePalette}
+                                  cvStyle={cvStyle} setCvStyle={updateCvStyle} />}
+    </div>
+  );
+}
+
+function PlaceholderScreen({ title, sub }) {
+  return (
+    <div>
+      <div className="topbar"><div><h1>{title}</h1><div className="sub">{sub}</div></div></div>
+      <div className="ph" style={{height: 400, fontSize: 12}}>Bientôt disponible</div>
+    </div>
+  );
+}
+
+function TweaksPanel({ palette, setPalette, cvStyle, setCvStyle }) {
+  return (
+    <div className="tweaks">
+      <h4><Icon name="sparkles" style={{color: 'var(--accent)'}} /> Tweaks</h4>
+
+      <div className="tweaks-group">
+        <label>Palette</label>
+        <div className="palette-swatches">
+          {PALETTES.map(p => (
+            <button key={p.id}
+              className={palette === p.id ? 'active' : ''}
+              style={{'--sw': p.swatch}}
+              onClick={() => setPalette(p.id)}
+              title={p.label} />
+          ))}
+        </div>
+      </div>
+
+      <div className="tweaks-group">
+        <label>Style CV</label>
+        <div className="cv-style-row">
+          {['classic', 'modern', 'creative'].map(s => (
+            <button key={s} className={cvStyle === s ? 'active' : ''} onClick={() => setCvStyle(s)}>
+              {s === 'classic' ? 'Classique' : s === 'modern' ? 'Moderne' : 'Créatif'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{fontSize: 10.5, color: 'var(--ink-3)', fontFamily: 'var(--font-mono)', paddingTop: 8, borderTop: '1px dashed var(--line)'}}>
+        Astuce : essaye le CV créatif en rose 🌸
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
